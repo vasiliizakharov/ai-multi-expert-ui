@@ -1,0 +1,23 @@
+# Node
+node_modules/
+dist/
+build/
+*.log
+
+# Backups
+*.bak.*
+*.bak
+
+# Env / secrets
+.env
+.env.local
+.env.*.local
+
+# Runtime / OS
+/tmp/
+.DS_Store
+Thumbs.db
+
+# IDE
+.idea/
+.vscode/

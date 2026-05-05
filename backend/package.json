@@ -1,0 +1,37 @@
+{
+  "name": "ai-multi-expert-ui",
+  "version": "1.0.0",
+  "description": "Self-hosted multi-persona AI assistant web UI wrapping a local AI CLI agent.",
+  "main": "server.ts",
+  "scripts": {
+    "start": "tsx server.ts",
+    "test": "echo \"no tests\" && exit 0"
+  },
+  "keywords": [
+    "ai",
+    "llm",
+    "claude",
+    "claude-code",
+    "express",
+    "typescript",
+    "self-hosted"
+  ],
+  "author": "Vasilii Zakharov <vasiliiazakharov@gmail.com>",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/vasiliizakharov/ai-multi-expert-ui.git"
+  },
+  "type": "commonjs",
+  "dependencies": {
+    "@types/cors": "^2.8.19",
+    "@types/express": "^5.0.6",
+    "@types/multer": "^2.1.0",
+    "cors": "^2.8.6",
+    "express": "^5.2.1",
+    "multer": "^2.1.1",
+    "tsx": "^4.19.0",
+    "typescript": "^5.7.0",
+    "undici": "5.29.0"
+  }
+}
