@@ -1,6 +1,6 @@
 # AI Multi-Expert UI
 
-Self-hosted, single-process web UI that wraps a local AI CLI agent (Claude Code, codex, or any compatible `--print --append-system-prompt` CLI) with **9 expert personas**, multimodal input (text / image / audio / video), and per-thread persistence in browser localStorage.
+Self-hosted, single-process web UI that wraps a local AI CLI agent (any `--print --append-system-prompt` compatible CLI) with **9 expert personas**, multimodal input (text / image / audio / video), and per-thread persistence in browser localStorage.
 
 One Express + TypeScript process serves both the HTTP API and the static SPA — no build step, no separate frontend server.
 
@@ -21,21 +21,21 @@ browser SPA  ──HTTP──▶  Express (server.ts)
                                │
                                │ spawn()
                                ▼
-                       AI CLI agent (`claude` / codex / ...)
+                       AI CLI agent (any compatible CLI)
                                │
                                ▼
                           LLM provider
 ```
 
-The CLI is launched in a per-process **sandbox dir** (`AI_CLI_SANDBOX`, default `/tmp/ai-ui-sandbox`) so it does not pick up the operator's global `~/.claude` config. `HOME` and `CLAUDE_CONFIG_DIR` are overridden for the child.
+The CLI is launched in a per-process **sandbox dir** (`AI_CLI_SANDBOX`, default `/tmp/ai-ui-sandbox`) so it does not pick up the operator's global AI CLI config. `HOME` and `AI_CLI_CONFIG_DIR` are overridden for the child.
 
 ## Run with Docker
 
 ```bash
 docker build -t ai-multi-expert-ui .
 docker run --rm -p 3000:3000 \
-  -e AI_CLI_BIN=/usr/local/bin/claude \
-  -v ~/.claude:/root/.claude:ro \
+  -e AI_CLI_BIN=/usr/local/bin/ai-cli \
+  -v ~/.config/ai-cli:/root/.config/ai-cli:ro \
   ai-multi-expert-ui
 ```
 
@@ -56,9 +56,9 @@ pm2 save
 | Variable | Default | Purpose |
 |---|---|---|
 | `PORT` | 3000 | TCP port |
-| `AI_CLI_BIN` (or legacy `CLAUDE_BIN`) | `claude` | Path to the AI CLI binary |
-| `AI_CLI_MODEL` (or legacy `CLAUDE_MODEL`) | `opus` | Model alias passed via `--model` |
-| `AI_CLI_TIMEOUT_MS` (or legacy `CLAUDE_TIMEOUT_MS`) | `180000` | Per-request timeout in ms |
+| `AI_CLI_BIN` | `ai-cli` (path to your CLI binary) | Path to the AI CLI binary |
+| `AI_CLI_MODEL` | `opus` | Model alias passed via `--model` |
+| `AI_CLI_TIMEOUT_MS` | `180000` | Per-request timeout in ms |
 | `AI_CLI_SANDBOX` | `/tmp/ai-ui-sandbox` | Working dir / fake `$HOME` for the CLI subprocess |
 | `FRONTEND_DIR` | — | If set, the same process serves static SPA files from this dir |
 | `UPLOAD_DIR` | `/tmp/ai-ui-uploads` | Where multipart uploads land (auto-cleaned hourly) |

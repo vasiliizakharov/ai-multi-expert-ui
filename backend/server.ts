@@ -25,12 +25,11 @@ app.use(cors());
 app.use(express.json({ limit: '256kb' }));
 
 const port = Number(process.env.PORT) || 3000;
-// Path to the AI CLI agent binary (Claude Code, codex, or any compatible
+// Path to the AI CLI agent binary (any compatible
 // `--print --append-system-prompt` CLI). `AI_CLI_BIN` is the canonical name;
-// `CLAUDE_BIN` is kept as a fallback for backwards compatibility.
-const claudeBin = process.env.AI_CLI_BIN || process.env.CLAUDE_BIN || 'claude';
-const claudeModel = process.env.AI_CLI_MODEL || process.env.CLAUDE_MODEL || 'opus';
-const requestTimeoutMs = Number(process.env.AI_CLI_TIMEOUT_MS || process.env.CLAUDE_TIMEOUT_MS) || 180_000;
+const aiCliBin = process.env.AI_CLI_BIN || "ai-cli";
+const aiCliModel = process.env.AI_CLI_MODEL || "opus";
+const requestTimeoutMs = Number(process.env.AI_CLI_TIMEOUT_MS) || 180_000;
 
 const UPLOAD_DIR = process.env.UPLOAD_DIR || '/tmp/ai-ui-uploads';
 fs.mkdirSync(UPLOAD_DIR, { recursive: true });
@@ -69,7 +68,7 @@ const BASE_PROMPT = `Вы — аналитический AI-ассистент.
 - Никаких эмодзи.
 - Без лирики, без шуток, без попыток поддержать беседу.
 - Списки — обычными дефисами в начале строки, без выделений.
-- НЕ упоминать техническую инфраструктуру: текущую директорию, файлы в проекте, git ветки, .bak файлы, доступные инструменты, MCP-серверы, claude-агентов, Gmail, Drive, Calendar, "персоны", "память", "контекст", репозитории. Никогда не описывайте свои системные возможности по умолчанию — только если пользователь явно спросит.
+- НЕ упоминать техническую инфраструктуру: текущую директорию, файлы в проекте, git ветки, .bak файлы, доступные инструменты, MCP-серверы, агентов, Gmail, Drive, Calendar, "персоны", "память", "контекст", репозитории. Никогда не описывайте свои системные возможности по умолчанию — только если пользователь явно спросит.
 - Если пользователь не задал вопрос — попросите его задать.
 
 Стиль — telegram-style: один ответ = одно лаконичное сообщение строго по запросу пользователя.`;
@@ -304,23 +303,23 @@ const SYSTEM_PROMPTS: Record<string, string> = {
   dba:           BASE_PROMPT + '\n\n' + P_DBA,
 };
 
-function callClaudeOnce(systemPrompt: string, userPrompt: string, extraArgs: string[] = []): Promise<string> {
+function callAIOnce(systemPrompt: string, userPrompt: string, extraArgs: string[] = []): Promise<string> {
   return new Promise((resolve, reject) => {
     const args = [
       '--print',
-      '--model', claudeModel,
+      '--model', aiCliModel,
       '--append-system-prompt', systemPrompt,
       ...extraArgs,
     ];
     if (extraArgs.length === 0) args.push('--tools', '');
     // Run the AI CLI inside a sandbox dir so it does not pick up the operator's
-    // global ~/.claude config. AI_CLI_SANDBOX defaults to a per-user temp dir.
+    // global AI CLI config. AI_CLI_SANDBOX defaults to a per-user temp dir.
     const sandbox = process.env.AI_CLI_SANDBOX || '/tmp/ai-ui-sandbox';
     fs.mkdirSync(sandbox, { recursive: true });
-    const child = spawn(claudeBin, args, {
+    const child = spawn(aiCliBin, args, {
       stdio: ['pipe', 'pipe', 'pipe'],
       cwd: sandbox,
-      env: { ...process.env, HOME: sandbox, CLAUDE_CONFIG_DIR: path.join(sandbox, '.claude') }
+      env: { ...process.env, HOME: sandbox, AI_CLI_CONFIG_DIR: path.join(sandbox, ".ai-cli") }
     });
 
     let stdout = '';
@@ -330,14 +329,14 @@ function callClaudeOnce(systemPrompt: string, userPrompt: string, extraArgs: str
 
     const killTimer = setTimeout(() => {
       child.kill('SIGKILL');
-      reject(new Error(`claude timed out after ${requestTimeoutMs}ms`));
+      reject(new Error(`AI CLI timed out after ${requestTimeoutMs}ms`));
     }, requestTimeoutMs);
 
     child.once('error', (err) => { clearTimeout(killTimer); reject(err); });
     child.once('close', (code) => {
       clearTimeout(killTimer);
       if (code === 0) resolve(stdout.trim());
-      else reject(new Error(`claude exited ${code}: ${stderr.trim() || stdout.trim()}`));
+      else reject(new Error(`AI CLI exited ${code}: ${stderr.trim() || stdout.trim()}`));
     });
 
     child.stdin.write(userPrompt);
@@ -358,14 +357,14 @@ const RETRYABLE_PATTERNS = [
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
-async function callClaude(systemPrompt: string, userPrompt: string, extraArgs: string[] = []): Promise<string> {
+async function callAI(systemPrompt: string, userPrompt: string, extraArgs: string[] = []): Promise<string> {
   const maxAttempts = 3;
   const backoff = [0, 2000, 5000]; // ms между попытками
   let lastErr: Error | null = null;
   for (let attempt = 1; attempt <= maxAttempts; attempt++) {
     if (backoff[attempt - 1] > 0) await sleep(backoff[attempt - 1]);
     try {
-      return await callClaudeOnce(systemPrompt, userPrompt, extraArgs);
+      return await callAIOnce(systemPrompt, userPrompt, extraArgs);
     } catch (err) {
       lastErr = err as Error;
       const msg = lastErr.message || '';
@@ -374,7 +373,7 @@ async function callClaude(systemPrompt: string, userPrompt: string, extraArgs: s
       console.error(`[ai-ui] retry ${attempt}/${maxAttempts - 1} after error: ${msg.slice(0, 200)}`);
     }
   }
-  throw lastErr ?? new Error('callClaude: unreachable');
+  throw lastErr ?? new Error('callAI: unreachable');
 }
 
 app.get('/api/health', (_req, res) => {
@@ -443,7 +442,7 @@ async function handleAnalyze(req: express.Request, res: express.Response) {
 
   let respText = '';
   try {
-    respText = await callClaude(systemPrompt, userPrompt, extraArgs);
+    respText = await callAI(systemPrompt, userPrompt, extraArgs);
     res.json({ text: respText });
   } catch (error: any) {
     console.error('[ai-ui] upstream error:', error?.message || error);
